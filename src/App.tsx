@@ -114,7 +114,7 @@ function App() {
           {navItems.map(({ label, icon: Icon }) => <button key={label} className={`nav-item ${view === label ? 'active' : ''}`} onClick={() => chooseView(label)}><Icon size={18} strokeWidth={1.9} /><span>{label}</span>{label === 'Saved' && saved.length > 0 && <span className="nav-count">{saved.length}</span>}</button>)}
         </nav>
         <div className="sidebar-bottom">
-          <div className="plan-card"><div className="plan-icon"><Sparkles size={16} /></div><div><b>Creator workspace</b><span>Prototype mode</span></div><button className="icon-button tiny" aria-label="Workspace details"><MoreHorizontal size={18} /></button><div className="plan-progress"><span /></div><small>Local tools · no AI key connected</small></div>
+          <div className="plan-card"><div className="plan-icon"><Sparkles size={16} /></div><div><b>TrendReel studio</b><span>{trendStatus === 'live' ? 'Live signal feed' : trendStatus === 'loading' ? 'Connecting to signals' : 'Signal feed offline'}</span></div><button className="icon-button tiny" aria-label="Workspace details"><MoreHorizontal size={18} /></button><div className="plan-progress"><span /></div><small>{aiConfigured ? 'Gemini available · opt-in' : 'Local scripts · Gemini not connected'}</small></div>
           <button className="profile-button"><div className="avatar">Y</div><div className="profile-copy"><b>Yaseen</b><span>Personal workspace</span></div><ChevronDown size={16} className="muted-icon" /></button>
         </div>
       </aside>

@@ -78,7 +78,7 @@ h1,h2,h3 { font-family: 'Manrope','DM Sans',sans-serif; }
 .trend-card:hover { transform: translateY(-2px); box-shadow: 0 8px 20px #2f482b0c; }
 .trend-card-top { display: flex; align-items: center; gap: 8px; margin-bottom: 13px; }
 .category-icon { width: 29px; height: 29px; border-radius: 8px; display: grid; place-items: center; }
-.category-icon.violet { background: #f0eafd; color: #7863ae; }.category-icon.mint { background: #e4f3e8; color: #558564; }.category-icon.peach { background: #ffede3; color: #c37c4f; }.category-icon.blue { background: #e7f0fb; color: #6385ae; }
+.category-icon.violet { background: #f0eafd; color: #7863ae; }.category-icon.mint { background: #e4f3e8; color: #558564; }.category-icon.peach { background: #ffede3; color: #c37c4f; }.category-icon.blue { background: #e7f0fb; color: #6385ae; }.category-icon.green { background: #e4f3e8; color: #558564; }
 .category-label { color: #89948d; font-size: 9px; font-weight: 600; }
 .card-more { margin-left: auto; }
 .trend-card h3 { min-height: 38px; max-width: 240px; margin: 0 0 6px; color: #26362e; font-size: 13px; line-height: 1.45; letter-spacing: -.15px; }
