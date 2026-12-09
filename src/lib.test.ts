@@ -19,6 +19,13 @@ describe('generateScript', () => {
   it('changes the hook framing for the selected tone', () => {
     expect(generateScript('AI agents', 'Playful', 'English').hook).not.toBe(generateScript('AI agents', 'Friendly', 'English').hook)
   })
+
+  it('uses the selected topic in the story beats and avoids generic filler', () => {
+    const result = generateScript('Local-first note taking', 'Curious', 'English')
+    expect(result.beats.join(' ')).toContain('local-first note taking')
+    expect(result.beats[1]).toContain('input')
+    expect(result.beats[2]).toContain('limitation')
+  })
 })
 
 describe('scoreScript', () => {
@@ -35,3 +42,4 @@ describe('scoreScript', () => {
     expect(scoreScript('').note).toContain('example')
   })
 })
+
