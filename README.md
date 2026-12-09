@@ -43,4 +43,3 @@ The app is a static Vite site. Import this folder into Vercel, or run `npx verce
 2. Add a server-side generation provider, quota controls, and clear data-use disclosure.
 3. Add accounts and a database only when cross-device saved drafts are needed.
 4. Add video rendering and an approval queue after the script workflow is validated.
-

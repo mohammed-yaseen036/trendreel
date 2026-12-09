@@ -1,0 +1,3 @@
+html { min-width: 350px; scroll-behavior: smooth; }
+::selection { color: #25372a; background: #d9eac7; }
+button { -webkit-tap-highlight-color: transparent; }
