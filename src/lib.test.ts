@@ -42,4 +42,3 @@ describe('scoreScript', () => {
     expect(scoreScript('').note).toContain('example')
   })
 })
-

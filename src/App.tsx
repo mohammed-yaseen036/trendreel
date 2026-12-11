@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Activity, ArrowDownRight, ArrowRight, Bookmark, Check, ChevronDown, CircleHelp, Clapperboard, Clock3, Copy, Flame, LayoutDashboard, Lightbulb, Menu, MoreHorizontal, Play, Search, Settings2, Sparkles, Star, TrendingUp, WandSparkles, X } from 'lucide-react'
+import { Activity, ArrowDownRight, ArrowRight, Bookmark, Check, ChevronDown, CircleHelp, Clapperboard, Clock3, Copy, Flame, LayoutDashboard, Lightbulb, LogOut, Menu, MoreHorizontal, Play, Search, Settings2, Sparkles, Star, TrendingUp, WandSparkles, X } from 'lucide-react'
+import type { Session } from '@supabase/supabase-js'
 import { generateScript, scoreScript, templates, type Score, type Script } from './lib'
 import { loadTrendSignals, type TrendSignal } from './trends'
+import { AuthScreen, PasswordRecoveryScreen } from './AuthScreen'
+import { supabase } from './supabase'
 import './App.css'
 
 type View = 'Overview' | 'Trends' | 'Script studio' | 'Templates' | 'Saved'
@@ -12,10 +15,6 @@ const navItems: { label: View; icon: typeof LayoutDashboard }[] = [
   { label: 'Script studio', icon: WandSparkles }, { label: 'Templates', icon: Clapperboard }, { label: 'Saved', icon: Bookmark },
 ]
 
-function loadSaved(): SavedScript[] {
-  try { return JSON.parse(localStorage.getItem('trendreel:saved') ?? '[]') as SavedScript[] } catch { return [] }
-}
-
 function App() {
   const [view, setView] = useState<View>('Overview')
   const [topic, setTopic] = useState('A useful technology story for beginners')
@@ -24,7 +23,11 @@ function App() {
   const [script, setScript] = useState<Script | null>(null)
   const [scoreText, setScoreText] = useState('')
   const [score, setScore] = useState<Score | null>(null)
-  const [saved, setSaved] = useState<SavedScript[]>(loadSaved)
+  const [saved, setSaved] = useState<SavedScript[]>([])
+  const [savedError, setSavedError] = useState('')
+  const [session, setSession] = useState<Session | null>(null)
+  const [authReady, setAuthReady] = useState(!supabase)
+  const [passwordRecovery, setPasswordRecovery] = useState(false)
   const [notice, setNotice] = useState('')
   const [liveTrends, setLiveTrends] = useState<TrendSignal[]>([])
   const [trendStatus, setTrendStatus] = useState<'loading' | 'live' | 'error'>('loading')
@@ -38,8 +41,39 @@ function App() {
   const [busy, setBusy] = useState<'generate' | 'score' | null>(null)
   const [serviceError, setServiceError] = useState('')
 
-  useEffect(() => { localStorage.setItem('trendreel:saved', JSON.stringify(saved)) }, [saved])
   useEffect(() => { if (!notice) return; const timer = window.setTimeout(() => setNotice(''), 2500); return () => window.clearTimeout(timer) }, [notice])
+  useEffect(() => {
+    if (!supabase) return
+    let active = true
+    let authEventSeen = false
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      authEventSeen = true
+      if (!active) return
+      setSession(nextSession)
+      setAuthReady(true)
+      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') { setSaved([]); setSavedError('') }
+      if (event === 'PASSWORD_RECOVERY') setPasswordRecovery(true)
+      if (event === 'SIGNED_OUT') setPasswordRecovery(false)
+    })
+    void supabase.auth.getSession().then(({ data, error }) => {
+      if (!active) return
+      if (!authEventSeen) setSession(data.session)
+      setAuthReady(true)
+      if (error) setNotice('Could not restore your sign-in. Please sign in again.')
+    })
+    return () => { active = false; subscription.unsubscribe() }
+  }, [])
+  useEffect(() => {
+    if (!session || !supabase) return
+    let active = true
+    void (async () => {
+      const { data, error } = await supabase.from('saved_scripts').select('id, topic, script, created_at').order('created_at', { ascending: false })
+      if (error) throw error
+      if (!active) return
+      setSaved((data ?? []).map((row: { id: string; topic: string; script: Script; created_at: string }) => ({ id: row.id, topic: row.topic, script: row.script, created: new Date(row.created_at).toLocaleDateString() })))
+    })().catch(error => { if (active) setSavedError(error instanceof Error ? error.message : 'Could not load your saved scripts.') })
+    return () => { active = false }
+  }, [session])
   useEffect(() => {
     let active = true
     loadTrendSignals().then(items => {
@@ -93,10 +127,27 @@ function App() {
     finally { setBusy(null) }
   }
 
-  function saveScript() {
-    if (!script) return
-    setSaved(current => [{ id: crypto.randomUUID(), topic, created: new Date().toLocaleDateString(), script }, ...current])
-    setNotice('Script saved to your library')
+  async function saveScript() {
+    if (!script || !session || !supabase) return
+    setServiceError('')
+    const { data, error } = await supabase.from('saved_scripts').insert({ user_id: session.user.id, topic, script }).select('id, topic, script, created_at').single()
+    if (error) { setNotice(`Could not save script: ${error.message}`); return }
+    const row = data as { id: string; topic: string; script: Script; created_at: string }
+    setSaved(current => [{ id: row.id, topic: row.topic, script: row.script, created: new Date(row.created_at).toLocaleDateString() }, ...current])
+    setNotice('Script saved to your account')
+  }
+
+  async function removeSaved(id: string) {
+    if (!supabase) return
+    const { error } = await supabase.from('saved_scripts').delete().eq('id', id)
+    if (error) { setNotice(`Could not remove script: ${error.message}`); return }
+    setSaved(current => current.filter(item => item.id !== id))
+  }
+
+  async function signOut() {
+    if (!supabase) return
+    const { error } = await supabase.auth.signOut()
+    if (error) setNotice(`Could not sign out: ${error.message}`)
   }
 
   async function copyText(text: string) {
@@ -104,6 +155,10 @@ function App() {
   }
 
   function chooseView(next: View) { setView(next); setMobileNav(false) }
+
+  if (!authReady) return <main className="auth-loading"><div className="brand-mark"><Activity size={19} /></div><p>Checking your TrendReel session…</p></main>
+  if (passwordRecovery && supabase) return <PasswordRecoveryScreen client={supabase} onComplete={() => setPasswordRecovery(false)} />
+  if (!session) return <AuthScreen client={supabase} />
 
   return (
     <div className="app-shell">
@@ -115,7 +170,7 @@ function App() {
         </nav>
         <div className="sidebar-bottom">
           <div className="plan-card"><div className="plan-icon"><Sparkles size={16} /></div><div><b>TrendReel studio</b><span>{trendStatus === 'live' ? 'Live signal feed' : trendStatus === 'loading' ? 'Connecting to signals' : 'Signal feed offline'}</span></div><button className="icon-button tiny" aria-label="Workspace details"><MoreHorizontal size={18} /></button><div className="plan-progress"><span /></div><small>{aiConfigured ? 'Gemini available · opt-in' : 'Local scripts · Gemini not connected'}</small></div>
-          <button className="profile-button"><div className="avatar">Y</div><div className="profile-copy"><b>Yaseen</b><span>Personal workspace</span></div><ChevronDown size={16} className="muted-icon" /></button>
+          <button className="profile-button" onClick={() => void signOut()} aria-label={`Sign out ${session.user.email ?? 'account'}`}><div className="avatar">{(session.user.email?.[0] ?? 'U').toUpperCase()}</div><div className="profile-copy"><b>{session.user.email}</b><span>Sign out of TrendReel</span></div><LogOut size={15} className="muted-icon" /></button>
         </div>
       </aside>
       {mobileNav && <button className="scrim" aria-label="Close menu" onClick={() => setMobileNav(false)} />}
@@ -132,7 +187,7 @@ function App() {
           {view === 'Trends' && <TrendsPage onOpenStudio={openStudio} items={filteredTrends} status={trendStatus} fetchedAt={trendFetchedAt} onRetry={() => { setTrendStatus('loading'); loadTrendSignals().then(items => { setLiveTrends(items); setTrendFetchedAt(new Date().toISOString()); setTrendStatus('live') }).catch(() => setTrendStatus('error')) }} />}
           {view === 'Script studio' && <Studio topic={topic} setTopic={setTopic} tone={tone} setTone={setTone} language={language} setLanguage={setLanguage} script={script} scoreText={scoreText} setScoreText={setScoreText} score={score} onGenerate={buildScript} onScore={scoreCurrentScript} onSave={saveScript} onCopy={copyText} aiConfigured={aiConfigured} aiConsent={aiConsent} setAiConsent={setAiConsent} generationMode={generationMode} busy={busy} serviceError={serviceError} />}
           {view === 'Templates' && <TemplatesPage filter={templateFilter} setFilter={setTemplateFilter} onUse={name => { setTopic(name); openStudio() }} />}
-          {view === 'Saved' && <SavedPage items={saved} onOpen={item => { setTopic(item.topic); setScript(item.script); setScoreText([item.script.hook, ...item.script.beats, item.script.cta].join('\n')); setView('Script studio') }} onRemove={id => setSaved(current => current.filter(item => item.id !== id))} />}
+          {view === 'Saved' && <SavedPage items={saved} error={savedError} onOpen={item => { setTopic(item.topic); setScript(item.script); setScoreText([item.script.hook, ...item.script.beats, item.script.cta].join('\n')); setView('Script studio') }} onRemove={removeSaved} />}
         </div>
         <footer className="footer"><span>TrendReel Studio</span><span><span className="status-dot" /> {trendStatus === 'live' ? 'Hacker News connected' : trendStatus === 'loading' ? 'Loading live signals' : 'Signal feed unavailable'} <span className="footer-sep">·</span> {aiConfigured ? 'Gemini available' : 'Local tools'}</span></footer>
       </main>
@@ -181,9 +236,8 @@ function TemplatesPage({ filter, setFilter, onUse }: { filter: string; setFilter
   return <><PageHeading eyebrow="LIBRARY" title="Creator templates" description="Repeatable story shapes to make a good idea easier to script." /><div className="filter-tabs">{categories.map(category => <button key={category} onClick={() => setFilter(category)} className={filter === category ? 'selected' : ''}>{category}</button>)}</div><div className="template-grid">{results.map((template, index) => <article className="template-card" key={template.id}><div className={`template-cover cover-${index + 1}`}><div className="cover-top"><span className="cover-brand">TR / FORMAT {String(index + 1).padStart(2, '0')}</span><span className="cover-duration"><Clock3 size={12} /> {template.duration}</span></div><div className="cover-quote">“{template.hook.replace('{topic}', 'the big idea').replace('{myth}', 'it’s too complicated')}”</div><div className="cover-bottom"><span className="cover-play"><Play size={13} fill="currentColor" /></span><span>SHORT-FORM STORY</span><span>9:16</span></div></div><div className="template-info"><div><span className="template-type">{template.type}</span><h3>{template.name}</h3></div><span className="template-rating"><Star size={13} fill="currentColor" /> {template.score}</span></div><p className="template-description">{template.beats.join(' · ')}</p><button className="template-use" onClick={() => onUse(template.name)}>Use this structure <ArrowRight size={15} /></button></article>)}</div></>
 }
 
-function SavedPage({ items, onOpen, onRemove }: { items: SavedScript[]; onOpen: (item: SavedScript) => void; onRemove: (id: string) => void }) {
-  return <><PageHeading eyebrow="YOUR LIBRARY" title="Saved scripts" description="Your drafts are saved in this browser on this device." />{items.length ? <div className="saved-list">{items.map(item => <article className="saved-card" key={item.id}><div className="saved-icon"><Bookmark size={18} /></div><div className="saved-copy"><span>{item.created}</span><h3>{item.topic}</h3><p>{item.script.hook}</p></div><button className="button button-secondary" onClick={() => onOpen(item)}>Open draft <ArrowRight size={14} /></button><button className="icon-button" onClick={() => onRemove(item.id)} aria-label="Remove saved script"><X size={17} /></button></article>)}</div> : <div className="saved-empty panel"><div className="saved-empty-icon"><Bookmark size={24} /></div><h2>Your saved scripts will live here</h2><p>Build a draft in the script studio, then save it for later. Saved items stay in this browser.</p></div>}</>
+function SavedPage({ items, error, onOpen, onRemove }: { items: SavedScript[]; error: string; onOpen: (item: SavedScript) => void; onRemove: (id: string) => void }) {
+  return <><PageHeading eyebrow="YOUR LIBRARY" title="Saved scripts" description="Your drafts are attached to your account and available when you sign in on another device." />{error && <div className="error-message" role="alert">Could not load account scripts: {error}. Check that the saved-scripts database migration has been applied.</div>}{items.length ? <div className="saved-list">{items.map(item => <article className="saved-card" key={item.id}><div className="saved-icon"><Bookmark size={18} /></div><div className="saved-copy"><span>{item.created}</span><h3>{item.topic}</h3><p>{item.script.hook}</p></div><button className="button button-secondary" onClick={() => onOpen(item)}>Open draft <ArrowRight size={14} /></button><button className="icon-button" onClick={() => void onRemove(item.id)} aria-label="Remove saved script"><X size={17} /></button></article>)}</div> : !error && <div className="saved-empty panel"><div className="saved-empty-icon"><Bookmark size={24} /></div><h2>Your saved scripts will live here</h2><p>Build a draft in the script studio, then save it to this account.</p></div>}</>
 }
 
 export default App
-

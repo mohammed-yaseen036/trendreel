@@ -42,4 +42,3 @@ export function scoreScript(text: string): Score {
   return { hook, clarity, visual, audience, total: Math.round((hook + clarity + visual + audience) / 4 * 10) / 10, note: words.length < 25 ? 'Add one concrete example to make the idea more useful.' : 'Good foundation. Read it aloud and trim any line that feels unnatural.' }
 }
 
-

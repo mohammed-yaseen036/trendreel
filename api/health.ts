@@ -5,4 +5,3 @@ export default {
     return Response.json({ aiConfigured: Boolean(process.env.GEMINI_API_KEY), model })
   },
 }
-

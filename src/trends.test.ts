@@ -14,4 +14,3 @@ describe('toTrendSignal', () => {
     expect(toTrendSignal({ id: 3, type: 'story', title: 'Safe fallback', url: 'javascript:alert(1)', time: 1 }, 1)?.storyUrl).toContain('news.ycombinator.com')
   })
 })
-

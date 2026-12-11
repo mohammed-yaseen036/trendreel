@@ -44,4 +44,3 @@ Deploy this folder to Vercel after authenticating with `npx vercel`. Set `GEMINI
 2. Add rate limiting and per-user quotas if public AI use is enabled.
 3. Add accounts and a database if cross-device saved drafts are needed.
 4. Add video rendering and an approval queue after the script workflow is validated.
-

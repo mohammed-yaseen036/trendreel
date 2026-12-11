@@ -83,4 +83,3 @@ export async function loadTrendSignals(fetcher: typeof fetch = fetch): Promise<T
   }
   return fetchHackerNewsTrends(fetcher)
 }
-
